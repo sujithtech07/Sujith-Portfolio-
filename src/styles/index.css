@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --bg-primary: #F5EFE6;
+    --bg-secondary: #E8D8C3;
+    --bg-card: #FFFDF9;
+    --bg-glass: rgba(255, 253, 249, 0.78);
+    --text-primary: #302327;
+    --text-secondary: #5C464D;
+    --text-muted: #7A636A;
+    --accent-primary: #641E32;
+    --accent-secondary: #8D4057;
+    --accent-soft: rgba(100, 30, 50, 0.08);
+    --border-subtle: rgba(48, 35, 39, 0.12);
+    --border-accent: rgba(100, 30, 50, 0.24);
+    --shadow-card: 0 12px 40px -12px rgba(48, 35, 39, 0.12);
+    --shadow-glow: 0 0 60px -15px rgba(100, 30, 50, 0.2);
+  }
+
+  .dark {
+    --bg-primary: #24191F;
+    --bg-secondary: #302127;
+    --bg-card: #302127;
+    --bg-glass: rgba(48, 33, 39, 0.78);
+    --text-primary: #F5EFE6;
+    --text-secondary: #E8D8C3;
+    --text-muted: #B8A49E;
+    --accent-primary: #8D4057;
+    --accent-secondary: #B8657D;
+    --accent-soft: rgba(141, 64, 87, 0.18);
+    --border-subtle: rgba(232, 216, 195, 0.12);
+    --border-accent: rgba(232, 216, 195, 0.25);
+    --shadow-card: 0 18px 48px -12px rgba(12, 6, 9, 0.55);
+    --shadow-glow: 0 0 70px -15px rgba(141, 64, 87, 0.32);
+  }
+
+  html {
+    font-family: 'Figtree', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    transition: background-color 0.4s cubic-bezier(0.22, 1, 0.36, 1), color 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-wrap: break-word;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  [role='tab'] {
+    touch-action: manipulation;
+  }
+
+  h1, h2, h3, h4, .font-serif-editorial {
+    font-family: 'Source Serif 4', Georgia, serif;
+  }
+
+  .font-mono-tech {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  ::selection {
+    background-color: var(--accent-primary);
+    color: #F5EFE6;
+  }
+}
+
+/* Custom subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-accent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-primary);
+}
+
+/* Perspective utilities for 3D carousel & holographic cards */
+.perspective-1400 {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
