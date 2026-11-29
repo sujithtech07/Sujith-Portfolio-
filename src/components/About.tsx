@@ -24,7 +24,7 @@ export function About() {
           </h2>
         </motion.div>
 
-        <div className="grid gap-6 sm:gap-8 lg:grid-cols-12">
+        <div className="grid items-start gap-6 sm:gap-8 lg:grid-cols-12">
           {/* Editorial Narrative */}
           <motion.div
             initial={{ opacity: 0, y: 24 }}
@@ -83,13 +83,13 @@ export function About() {
           </motion.div>
 
           {/* Structured Info Cards */}
-          <div className="grid min-w-0 gap-5 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+          <div className="grid min-w-0 content-start items-start self-start gap-5 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-80px' }}
               transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-              className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-5 shadow-[var(--shadow-card)] sm:p-6"
+              className="h-auto self-start rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-5 shadow-[var(--shadow-card)] sm:p-6"
             >
               <div className="mb-3 flex items-center gap-2.5 text-[var(--accent-primary)]">
                 <GraduationCap className="h-5 w-5 shrink-0" />
@@ -116,7 +116,7 @@ export function About() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: '-80px' }}
               transition={{ duration: 0.7, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-5 shadow-[var(--shadow-card)] sm:p-6"
+              className="h-auto self-start rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-5 shadow-[var(--shadow-card)] sm:p-6"
             >
               <div className="mb-3 flex items-center gap-2.5 text-[var(--accent-primary)]">
                 <Sparkles className="h-5 w-5 shrink-0" />
