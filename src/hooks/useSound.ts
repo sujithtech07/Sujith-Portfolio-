@@ -52,6 +52,25 @@ function hasActiveUserGesture(): boolean {
   return false;
 }
 
+function playSilentUnlockBuffer(ctx: AudioContext): void {
+  try {
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.onended = () => {
+      try {
+        source.disconnect();
+      } catch {
+        // ignore disconnect errors
+      }
+    };
+    source.start(0);
+  } catch {
+    // ignore silent unlock errors
+  }
+}
+
 function triggerTone(ctx: AudioContext, type: SoundEffectType): void {
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
@@ -170,9 +189,10 @@ export function useSound() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(getInitialSoundEnabled);
   const soundEnabledRef = useRef<boolean>(soundEnabled);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const resumePromiseRef = useRef<Promise<void> | null>(null);
+  const resumePromiseRef = useRef<Promise<boolean> | null>(null);
   const hasInteractedRef = useRef<boolean>(false);
   const isUnlockedRef = useRef<boolean>(false);
+  const suspendedByVisibilityRef = useRef<boolean>(false);
   const lastPlayedRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -194,7 +214,8 @@ export function useSound() {
       try {
         audioCtxRef.current = new AudioContextClass();
         isUnlockedRef.current = false;
-      } catch {
+      } catch (err) {
+        console.error('Failed to create AudioContext:', err);
         return null;
       }
     }
@@ -202,22 +223,21 @@ export function useSound() {
     const ctx = audioCtxRef.current;
 
     if (ctx.state !== 'running') {
+      // Synchronously queue resume + 1-sample silent buffer inside user gesture (required by iOS Safari)
+      playSilentUnlockBuffer(ctx);
       if (!resumePromiseRef.current) {
         resumePromiseRef.current = ctx
           .resume()
           .then(() => {
-            if (!isUnlockedRef.current && ctx.state === 'running') {
-              // Silent 1-sample buffer unlocks hardware output on iOS/Safari
-              const buffer = ctx.createBuffer(1, 1, 22050);
-              const source = ctx.createBufferSource();
-              source.buffer = buffer;
-              source.connect(ctx.destination);
-              source.start(0);
+            if (ctx.state === 'running') {
               isUnlockedRef.current = true;
+              return true;
             }
+            return false;
           })
-          .catch(() => {
-            // Keep locked state silent until a valid gesture succeeds
+          .catch((err) => {
+            console.error('Failed to resume AudioContext:', err);
+            return false;
           })
           .finally(() => {
             resumePromiseRef.current = null;
@@ -230,27 +250,13 @@ export function useSound() {
     return ctx;
   }, []);
 
-  // Unlock AudioContext on the very first genuine user interaction anywhere on the page
+  // Unlock AudioContext on first genuine user interaction (iOS Safari activates on touchend/click)
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const unlockOnGesture = () => {
-      hasInteractedRef.current = true;
-      if (!soundEnabledRef.current) return;
-
-      const ctx = ensureContext(true);
-      if (ctx && ctx.state === 'running' && isUnlockedRef.current) {
-        cleanup();
-      } else if (resumePromiseRef.current) {
-        resumePromiseRef.current.then(() => {
-          if (isUnlockedRef.current) cleanup();
-        });
-      }
-    };
-
     const events: Array<keyof WindowEventMap> = [
-      'pointerdown',
-      'touchstart',
+      'touchend',
+      'pointerup',
       'keydown',
       'click',
     ];
@@ -259,11 +265,52 @@ export function useSound() {
       events.forEach((evt) => window.removeEventListener(evt, unlockOnGesture, true));
     };
 
+    const unlockOnGesture = () => {
+      hasInteractedRef.current = true;
+      if (!soundEnabledRef.current) return;
+
+      const ctx = ensureContext(true);
+      if (ctx && ctx.state === 'running') {
+        isUnlockedRef.current = true;
+        cleanup();
+      } else if (resumePromiseRef.current) {
+        resumePromiseRef.current.then((running) => {
+          if (running) cleanup();
+        });
+      }
+    };
+
     events.forEach((evt) =>
       window.addEventListener(evt, unlockOnGesture, { capture: true, passive: true })
     );
 
-    return cleanup;
+    const handleVisibilityChange = () => {
+      const ctx = audioCtxRef.current;
+      if (!ctx || ctx.state === 'closed') return;
+
+      if (document.hidden) {
+        if (ctx.state === 'running') {
+          suspendedByVisibilityRef.current = true;
+          ctx.suspend().catch(() => {});
+        }
+      } else if (soundEnabledRef.current && suspendedByVisibilityRef.current) {
+        suspendedByVisibilityRef.current = false;
+        ctx.resume().catch(() => {
+          // Re-arm gesture unlock if the browser requires a fresh tap after backgrounding
+          isUnlockedRef.current = false;
+          events.forEach((evt) =>
+            window.addEventListener(evt, unlockOnGesture, { capture: true, passive: true })
+          );
+        });
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cleanup();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [ensureContext]);
 
   const playSound = useCallback(
@@ -280,7 +327,7 @@ export function useSound() {
         hasInteractedRef.current = true;
       }
 
-      // Avoid creating an AudioContext before the first user gesture (prevents browser autoplay console warnings)
+      // Avoid creating an AudioContext before the first user gesture
       const ctx = ensureContext(isGesture);
       if (!ctx) return;
 
@@ -288,19 +335,19 @@ export function useSound() {
         if (ctx.state === 'running') {
           triggerTone(ctx, type);
         } else if (resumePromiseRef.current) {
-          resumePromiseRef.current.then(() => {
-            if (!soundEnabledRef.current) return;
+          resumePromiseRef.current.then((running) => {
+            if (!soundEnabledRef.current || !running) return;
             if (ctx.state === 'running') {
               try {
                 triggerTone(ctx, type);
-              } catch {
-                // ignore
+              } catch (err) {
+                console.error('Audio playback failed:', err);
               }
             }
           });
         }
-      } catch {
-        // Ignore audio errors
+      } catch (err) {
+        console.error('Audio playback failed:', err);
       }
     },
     [ensureContext]
@@ -309,31 +356,54 @@ export function useSound() {
   const toggleSound = useCallback(() => {
     hasInteractedRef.current = true;
     const next = !soundEnabledRef.current;
-    soundEnabledRef.current = next;
-    setSoundEnabled(next);
 
-    if (next) {
-      // Must initialize/resume synchronously inside the user click gesture (never inside setTimeout)
-      const ctx = ensureContext(true);
-      if (!ctx) return;
-      try {
-        if (ctx.state === 'running') {
-          triggerConfirmTone(ctx);
-        } else if (resumePromiseRef.current) {
-          resumePromiseRef.current.then(() => {
-            if (!soundEnabledRef.current) return;
-            if (ctx.state === 'running') {
-              try {
-                triggerConfirmTone(ctx);
-              } catch {
-                // ignore
-              }
-            }
-          });
-        }
-      } catch {
-        // ignore
+    if (!next) {
+      soundEnabledRef.current = false;
+      suspendedByVisibilityRef.current = false;
+      setSoundEnabled(false);
+      if (audioCtxRef.current && audioCtxRef.current.state === 'running') {
+        audioCtxRef.current.suspend().catch(() => {});
       }
+      return;
+    }
+
+    // Must create/resume AudioContext synchronously inside the tap/click handler on mobile
+    const ctx = ensureContext(true);
+    if (!ctx) {
+      soundEnabledRef.current = false;
+      setSoundEnabled(false);
+      return;
+    }
+
+    soundEnabledRef.current = true;
+    setSoundEnabled(true);
+
+    try {
+      if (ctx.state === 'running') {
+        triggerConfirmTone(ctx);
+      } else if (resumePromiseRef.current) {
+        resumePromiseRef.current.then((running) => {
+          if (!running || ctx.state !== 'running') {
+            // Keep icon OFF if the browser blocked audio playback
+            soundEnabledRef.current = false;
+            setSoundEnabled(false);
+            return;
+          }
+          if (soundEnabledRef.current) {
+            try {
+              triggerConfirmTone(ctx);
+            } catch (err) {
+              console.error('Confirmation tone failed:', err);
+              soundEnabledRef.current = false;
+              setSoundEnabled(false);
+            }
+          }
+        });
+      }
+    } catch (err) {
+      console.error('Failed to play sound on toggle:', err);
+      soundEnabledRef.current = false;
+      setSoundEnabled(false);
     }
   }, [ensureContext]);
 
